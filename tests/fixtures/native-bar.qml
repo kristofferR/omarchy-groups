@@ -18,15 +18,19 @@ ShellRoot {
   QtObject {
     id: registry
     property var widgets: ({})
-    function metadataFor(id) { return {firstParty: id !== root.groupId} }
+    function metadataFor(id) { return widgets[id]?.metadata || {} }
   }
   QtObject {
     id: plugins
     property bool scanning: false
     property var installedPlugins: ({
       "kristofferr.groups": {kinds: ["bar-widget", "overlay"]},
-      "test.probe": {kinds: ["bar-widget"]}
+      "test.probe": {kinds: ["bar-widget"]},
+      "test.nested": {kinds: ["bar-widget"], entryPoints: {barWidget: "NativeProbe.qml"}}
     })
+    function entryPointUrl(manifest, kind) {
+      return encodeURI("file://" + root.sourceDir + "/tests/fixtures/" + manifest.entryPoints[kind])
+    }
   }
   QtObject {
     id: shell
@@ -39,9 +43,9 @@ ShellRoot {
           {id: root.groupId, groupId: "source", trigger: "click", items: [
             {id: "test.probe", label: "drawer-first"}, {id: "test.probe", label: "drawer-second"}
           ]},
-          {id: root.groupId, groupId: "target", trigger: "click", items: []}
+          {id: root.groupId, groupId: "target", trigger: "click", items: [{id: "test.nested", type: "compact"}]}
         ]
-      }}, plugins: [{id: "test.probe"}]
+      }}, plugins: [{id: "test.probe"}, {id: "test.nested"}]
     })
     function mutateShellConfig(change) {
       var config = JSON.parse(JSON.stringify(shellConfig))
@@ -99,7 +103,11 @@ ShellRoot {
       finish(groups.errorString() + nativeBar.errorString())
       return
     }
-    registry.widgets = {"kristofferr.groups": {component: groups}, "test.probe": {component: probe, metadata: {firstParty: true}}}
+    registry.widgets = {
+      "kristofferr.groups": {component: groups},
+      "test.probe": {component: probe, metadata: {firstParty: true}},
+      "test.nested": {component: null, metadata: {firstParty: false}}
+    }
     bar = nativeBar.createObject(host, {shell: shell, barWidgetRegistry: registry})
     if (!bar) { finish(nativeBar.errorString()); return }
     // Assign after construction, like the host; createObject's initial map
@@ -119,11 +127,22 @@ ShellRoot {
         var target = root.group("target")
         if (!source || !target || !source.hostBar || !target.hostBar) return
         if (root.stage === 0) {
-          if (source.cells.length !== 2 || !source.cells[1].childItem) return
+          if (source.cells.length !== 2 || !source.cells[1].childItem || !target.cells.length) return
+          // Omarchy 4.6 registers only metadata for a drawer-only widget.
+          var nested = target.cells[0].childItem
+          check(nested && nested.settings.type === "compact", "drawer widget did not load from its manifest")
+          check(bar.moduleSlots.some(slot => slot.activeItem === nested), "panel lookup lost the drawer slot")
+          bar.prunePluginBarApis()
+          check(nested.bar && nested.bar === bar.pluginBarApis["test.nested"], "drawer lost its scoped bar API")
+          nested.bar.requestPopout(nested)
+          check(bar.activePopout === nested, "drawer widget could not open a popout")
+          nested.bar.releasePopout(nested)
+          shell.mutateShellConfig(function(config) { config.bar.layout.right[1].items = [] })
           source.open()
           root.retainedCell = source.cells[0]
           root.stage++
         } else if (root.stage === 1) {
+          check(!bar.pluginBarApis["test.nested"], "removed widget retained its bar API")
           // Drawer to another group.
           check(source.dismissActive && source.dismissInitialized, "dismissal surface was not initialized")
           source.beginChildDrag(source.cells[1], Qt.point(5, 5))

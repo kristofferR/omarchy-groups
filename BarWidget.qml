@@ -1258,20 +1258,24 @@ BarWidget {
       }
       return copy
     }
-    // "command" for an `exec` entry, "qml" for a `source` one, "" for a plugin.
+    // The bar also returns a plugin's own `type` setting here.
     readonly property string customType: root.customTypeOf(cell.entry)
-    readonly property bool custom: customType !== ""
+    readonly property bool custom: customType === "command" || customType === "qml"
 
     // Reading `widgetRegistry` is what makes this re-evaluate when a plugin is
     // enabled, disabled, or reloaded from disk.
-    readonly property var childComponent: {
-      if (cell.customType === "command") return commandModule
-      if (cell.customType === "qml") return null
-      var widgets = root.widgetRegistry
-      var registered = widgets && widgets[cell.childId] ? widgets[cell.childId] : null
-      return registered ? registered.component : null
+    readonly property var registration: cell.custom || !root.widgetRegistry ? null : root.widgetRegistry[cell.childId]
+    readonly property var childComponent: cell.customType === "command" ? commandModule
+      : (cell.registration ? cell.registration.component : null)
+    readonly property string childSource: {
+      if (cell.customType === "qml") return root.customSourceOf(cell.entry)
+      // Omarchy 4.6 registers only metadata for enabled widgets off the bar.
+      if (!cell.registration || cell.childComponent) return ""
+      var registry = root.pluginRegistry
+      var manifest = registry && registry.installedPlugins ? registry.installedPlugins[cell.childId] : null
+      return manifest && registry.entryPointUrl ? registry.entryPointUrl(manifest, "barWidget") : ""
     }
-    readonly property var childItem: cell.customType === "qml" ? qmlLoader.item : childLoader.item
+    readonly property var childItem: cell.childComponent ? childLoader.item : qmlLoader.item
     readonly property var nativeDragSlot: proxySlot
     readonly property bool dragSource: root.draggingIndex === cell.index
 
@@ -1303,8 +1307,8 @@ BarWidget {
       var target = childItem
       if (!target) return
       if ("bar" in target) {
-        var metadata = root.widgetRegistry[cell.childId]
-        var firstParty = metadata && metadata.metadata && metadata.metadata.firstParty === true
+        var metadata = cell.registration && cell.registration.metadata
+        var firstParty = metadata && metadata.firstParty === true
         target.bar = firstParty || !root.hostBar || typeof root.hostBar.pluginBarApiFor !== "function"
           ? cell.host : root.hostBar.pluginBarApiFor(cell.custom ? "bar-entry:" + cell.childId : cell.childId, cell.childId, !cell.custom)
       }
@@ -1351,8 +1355,7 @@ BarWidget {
     Loader {
       id: qmlLoader
       anchors.fill: parent
-      active: cell.customType === "qml"
-      source: cell.customType === "qml" ? root.customSourceOf(cell.entry) : ""
+      source: cell.childSource
       visible: root.revealProgress > 0.01
       opacity: cell.dragSource ? (root.draggingOutside ? 0.12 : 0.3) : 1.0
       onLoaded: {
@@ -1388,7 +1391,7 @@ BarWidget {
     // Marks a child whose plugin is disabled.
     Text {
       anchors.centerIn: parent
-      visible: !cell.custom && cell.childComponent === null && !cell.uninstalled
+      visible: !cell.custom && !cell.childItem && !cell.uninstalled
         && root.revealProgress > 0.01
       text: ""
       font.family: cell.host ? cell.host.fontFamily : Style.font.family
@@ -1433,10 +1436,13 @@ BarWidget {
         if (next === registeredWith) return
         detach()
         registeredWith = next
+        // Panel shortcuts look up slots, while 4.6 keeps scoped APIs alive by host.
         if (registeredWith && registeredWith.registerModuleSlot) registeredWith.registerModuleSlot(proxySlot)
+        if (registeredWith && registeredWith.registerWidgetHost) registeredWith.registerWidgetHost(proxySlot)
       }
 
       function detach() {
+        if (registeredWith && registeredWith.unregisterWidgetHost) registeredWith.unregisterWidgetHost(proxySlot)
         if (registeredWith && registeredWith.unregisterModuleSlot) registeredWith.unregisterModuleSlot(proxySlot)
         registeredWith = null
       }
