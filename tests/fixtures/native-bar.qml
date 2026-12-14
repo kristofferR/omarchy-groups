@@ -38,14 +38,14 @@ ShellRoot {
     property var shellConfig: ({
       bar: {position: "top", layout: {
         left: [{id: "test.probe", label: "bar-first"}, {id: "test.probe", label: "bar-second"}],
-        center: [],
+        center: [{id: "test.nested", type: "compact"}],
         right: [
           {id: root.groupId, groupId: "source", trigger: "click", items: [
             {id: "test.probe", label: "drawer-first"}, {id: "test.probe", label: "drawer-second"}
           ]},
-          {id: root.groupId, groupId: "target", trigger: "click", items: [{id: "test.nested", type: "compact"}]}
+          {id: root.groupId, groupId: "target", trigger: "click", items: []}
         ]
-      }}, plugins: [{id: "test.probe"}, {id: "test.nested"}]
+      }}, plugins: [{id: "test.probe"}]
     })
     function mutateShellConfig(change) {
       var config = JSON.parse(JSON.stringify(shellConfig))
@@ -127,6 +127,11 @@ ShellRoot {
         var target = root.group("target")
         if (!source || !target || !source.hostBar || !target.hostBar) return
         if (root.stage === 0) {
+          if (layout().center.length) {
+            target.absorb("test.nested", -1)
+            check(shell.shellConfig.plugins.some(entry => entry.id === "test.nested"), "absorb disabled the plugin")
+            return
+          }
           if (source.cells.length !== 2 || !source.cells[1].childItem || !target.cells.length) return
           // Omarchy 4.6 registers only metadata for a drawer-only widget.
           var nested = target.cells[0].childItem

@@ -101,10 +101,12 @@ BarWidget {
   readonly property color cardBackground: hostBar ? hostBar.background : Commons.Color.background
   readonly property color hostedForeground: hostBar ? hostBar.themeForeground : Commons.Color.foreground
 
-  // The bar owns the rules for what counts as a custom module, so ask it.
+  // The bar also returns a plugin's own `type` setting. Only these two
+  // module types load outside the plugin registry.
   function customTypeOf(entry) {
     if (!hostBar || typeof hostBar.customModuleType !== "function") return ""
-    return String(hostBar.customModuleType(entry) || "")
+    var type = hostBar.customModuleType(entry)
+    return type === "command" || type === "qml" ? type : ""
   }
 
   function customSourceOf(entry) {
@@ -1258,9 +1260,8 @@ BarWidget {
       }
       return copy
     }
-    // The bar also returns a plugin's own `type` setting here.
     readonly property string customType: root.customTypeOf(cell.entry)
-    readonly property bool custom: customType === "command" || customType === "qml"
+    readonly property bool custom: customType !== ""
 
     // Reading `widgetRegistry` is what makes this re-evaluate when a plugin is
     // enabled, disabled, or reloaded from disk.
