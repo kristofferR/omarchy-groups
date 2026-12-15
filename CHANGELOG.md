@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1
+
+- On Omarchy 4.6, show widgets that appear only in a drawer instead of displaying a question mark.
+- Keep grouped widgets' popups and menu actions working after the bar refreshes.
+- Keep widgets with their own `type` setting enabled when moved into a drawer through IPC.
+
 ## 2.0.0
 
 Groups now requires Omarchy 4.5 or newer and follows the bar's new way of dragging widgets.
