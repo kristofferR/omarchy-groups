@@ -28,7 +28,12 @@ cat >"$RUN/hyprland.lua" <<'EOF'
 hl.monitor({ output = "", mode = "1920x1080@60", position = "auto", scale = 1 })
 EOF
 
-hyprctl eval "hl.exec_cmd(\"env -u HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR='$RUN' WAYLAND_DISPLAY='$SESSION_DISPLAY' Hyprland -c '$RUN/hyprland.lua'\", { workspace = \"special:groups-test silent\" })" >/dev/null
+# The nested compositor runs in the session compositor's systemd service and
+# inherits its NOTIFY_SOCKET. Omarchy's unit accepts notifications from any
+# process in it, so the nested compositor's STOPPING=1 on exit would end the
+# whole desktop session. Keep it off the notify socket and out of the user
+# manager's environment.
+hyprctl eval "hl.exec_cmd(\"env -u HYPRLAND_INSTANCE_SIGNATURE -u NOTIFY_SOCKET HYPRLAND_NO_SD_NOTIFY=1 HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_TARGET=1 XDG_RUNTIME_DIR='$RUN' WAYLAND_DISPLAY='$SESSION_DISPLAY' Hyprland -c '$RUN/hyprland.lua'\", { workspace = \"special:groups-test silent\" })" >/dev/null
 
 LOCK=
 for _ in $(seq 50); do
