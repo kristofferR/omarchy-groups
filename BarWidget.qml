@@ -10,6 +10,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "LayoutModel.js" as Layout
 import "GroupIcons.js" as GroupIcons
+import "Attention.js" as Attention
 
 // Hosts other bar widgets behind a chevron, in a strip that opens off the bar.
 //
@@ -63,6 +64,7 @@ BarWidget {
   // assigns it after construction, and a binding that reaches it through a helper
   // call never re-evaluates when that lands.
   readonly property bool showBorder: !settings || settings.showBorder !== false
+  readonly property bool showAlerts: !settings || settings.showAlerts !== false
   readonly property bool isManager: settings && settings.role === "manager"
   readonly property string groupId: settings && settings.groupId ? String(settings.groupId) : ""
   readonly property string groupLabel: settings && settings.label ? String(settings.label) : "Group"
@@ -204,6 +206,20 @@ BarWidget {
   }
   readonly property bool revealed: revealProgress > 0.99
 
+  // A hosted widget that started asking for attention while the drawer was
+  // shut, and has not been seen since. See Attention.js.
+  readonly property bool attention: showAlerts && !isManager
+    && cells.some(function(cell) { return cell && cell.unseen })
+  // How long a hosted widget runs before what it shows can count as an alert.
+  property int attentionSettle: 2000
+
+  // One bar per monitor: an alert seen on one is seen on all of them.
+  function acknowledgeAttention() {
+    for (var i = 0; i < cells.length; i++) {
+      if (cells[i]) cells[i].acknowledge()
+    }
+  }
+
   implicitWidth: chevron.implicitWidth
   implicitHeight: chevron.implicitHeight
 
@@ -289,6 +305,7 @@ BarWidget {
         hoverHeld: root.hoverHeld,
         latched: root.latched,
         expanded: root.expanded,
+        attention: root.attention,
         pointerOnDrawer: root.pointerOnDrawer,
         hoverSuppressed: root.hoverSuppressed,
         openChildren: root.openChildCount,
@@ -299,7 +316,8 @@ BarWidget {
         cardStart: root.cardAlong,
         children: root.cells.map(function(cell) {
           return cell ? { id: cell.childId, loaded: !!cell.childItem,
-            width: cell.width, opened: cell.childOpen } : null
+            width: cell.width, opened: cell.childOpen,
+            shown: cell.shown, lit: cell.lit, unseen: cell.unseen } : null
         })
       })
     }
@@ -332,7 +350,10 @@ BarWidget {
   onMaxScrollChanged: scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll))
   onExpandedChanged: {
     if (!expanded) scrollOffset = 0
-    else closeOtherGroups()
+    else {
+      closeOtherGroups()
+      broadcastGroup("acknowledgeAttention")
+    }
   }
 
   function scrollBy(amount) {
@@ -894,6 +915,18 @@ BarWidget {
       border.color: Qt.alpha(root.hostedForeground, root.expanded ? 0.7 : 0.35)
       z: -1
     }
+    // Static, on the frame's corner, in the colour a lit bar icon takes.
+    Rectangle {
+      objectName: "alertDot"
+      readonly property real size: Style.space(6)
+      visible: root.attention && !root.expanded
+      width: size
+      height: size
+      radius: size / 2
+      x: parent.width - Style.space(4) - size / 2
+      y: Style.space(4) - size / 2
+      color: root.hostBar ? root.hostBar.urgent : Commons.Color.urgent
+    }
     active: root.dropHovered || root.expanded
     activeColor: Commons.Color.accent          // `active` defaults to bar.urgent, kept for urgency
     tooltipText: root.isManager ? "Groups settings" : root.entries.length === 0 ? "Add widgets to " + root.groupLabel : root.trigger === "hover" || root.expanded
@@ -1031,11 +1064,25 @@ BarWidget {
     }
   }
 
+  // Quickshell deletes a layer surface when it hides, and Qt counts the items
+  // it held as hidden once they have no parent. Every hosted widget would then
+  // read as hidden while the strip is shut, so none could hide or show itself,
+  // as some do to ask for attention. Move the card onto a stand-in root before
+  // the surface goes, and back once the next one exists, so it is never left
+  // without a visible parent and never seems to hide and reappear.
+  property Item offstage: Item {}
+  readonly property bool stripShown: revealProgress > 0.001 && entries.length > 0
+  onStripShownChanged: {
+    if (!stripShown) cardArea.parent = offstage
+    strip.visible = stripShown
+    if (stripShown) cardArea.parent = strip.contentItem
+  }
+
   PanelWindow {
     id: strip
 
     screen: root.barWindow ? root.barWindow.screen : null
-    visible: root.revealProgress > 0.001 && root.entries.length > 0
+    visible: false
     color: "transparent"
     surfaceFormat.opaque: false
     exclusionMode: ExclusionMode.Ignore
@@ -1067,6 +1114,7 @@ BarWidget {
 
     Item {
       id: cardArea
+      parent: root.offstage
 
       readonly property real acrossOffset: root.barPosition === "top" || root.barPosition === "left"
         ? root.barThickness : 0
@@ -1174,7 +1222,14 @@ BarWidget {
         Rectangle {
           readonly property var target: root.caretIndex >= 0 && root.caretIndex < root.cells.length
             ? root.cells[root.caretIndex] : null
-          readonly property var trailing: root.cells.length > 0 ? root.cells[root.cells.length - 1] : null
+          // Hidden widgets take no room, so append after the last one with some.
+          readonly property var trailing: {
+            for (var i = root.cells.length - 1; i >= 0; i--) {
+              var cell = root.cells[i]
+              if (cell && cell.width > 0 && cell.height > 0) return cell
+            }
+            return null
+          }
           readonly property var anchorCell: target ? target : trailing
           readonly property bool atEnd: target === null
 
@@ -1283,12 +1338,40 @@ BarWidget {
     // Uninstalled: take up no room while the removal is written out.
     readonly property bool uninstalled: !cell.custom && root.missingIds.indexOf(cell.childId) !== -1
 
+    // As on the bar, a widget that hides itself takes no room.
     implicitWidth: uninstalled ? 0
-      : (childItem ? (root.vertical ? root.barSize : childItem.implicitWidth) : Style.bar.iconSlot)
+      : (childItem ? (!childItem.visible ? 0 : root.vertical ? root.barSize : childItem.implicitWidth) : Style.bar.iconSlot)
     implicitHeight: uninstalled ? 0
-      : (childItem ? childItem.implicitHeight : Style.bar.iconSlot)
+      : (childItem ? (childItem.visible ? childItem.implicitHeight : 0) : Style.bar.iconSlot)
     width: implicitWidth
     height: implicitHeight
+
+    // Whether this widget asks its group for attention. See Attention.js.
+    readonly property bool shown: !!childItem && width > 0 && height > 0
+    readonly property bool lit: Attention.lit(childItem)
+    property bool settled: false
+    property var attentionState: Attention.initial()
+    readonly property bool unseen: attentionState.unseen
+    readonly property var attentionNow: ({shown: cell.shown, lit: cell.lit, settled: cell.settled, looking: root.expanded})
+    onAttentionNowChanged: attentionState = Attention.update(attentionState, attentionNow)
+
+    function acknowledge() {
+      attentionState = Attention.update(attentionState,
+        {shown: cell.shown, lit: cell.lit, settled: cell.settled, looking: true})
+    }
+
+    // What a widget does while it starts up is not an alert.
+    onChildItemChanged: {
+      settled = false
+      attentionState = Attention.initial()
+      if (childItem) settleTimer.restart()
+      else settleTimer.stop()
+    }
+    Timer {
+      id: settleTimer
+      interval: root.attentionSettle
+      onTriggered: cell.settled = true
+    }
 
     Component.onCompleted: root.setCell(cell.index, cell)
     // A reused delegate never runs onCompleted again.
@@ -1357,7 +1440,7 @@ BarWidget {
       id: qmlLoader
       anchors.fill: parent
       source: cell.childSource
-      visible: root.revealProgress > 0.01
+      enabled: root.revealProgress > 0.01
       opacity: cell.dragSource ? (root.draggingOutside ? 0.12 : 0.3) : 1.0
       onLoaded: {
         cell.inject()
@@ -1371,14 +1454,15 @@ BarWidget {
       anchors.fill: parent
       active: cell.customType !== "qml"
       sourceComponent: cell.childComponent
-      // An icon loaded from a Component does not exist until the strip is
-      // drawn, so catch it on the way in as well.
-      onVisibleChanged: if (visible) Qt.callLater(function() { cell.paintForTheCard(cell.childItem) })
+      // A widget may create its icon late, so repaint as the strip opens too.
+      onEnabledChanged: if (enabled) Qt.callLater(function() { cell.paintForTheCard(cell.childItem) })
 
       // Every WidgetButton here registers in `bar.clickTargets`, which
-      // Bar.moduleClickTargetAt scans across windows with no idea the strip is shut.
-      // It skips targets whose `visible` is false.
-      visible: root.revealProgress > 0.01
+      // Bar.moduleClickTargetAt scans across windows with no idea the strip is
+      // shut. It skips targets with a disabled ancestor. Disabled, not hidden:
+      // a widget keeps its own visibility, as on the bar, so it can hide and
+      // show itself while the strip is shut and its group can see it do so.
+      enabled: root.revealProgress > 0.01
       opacity: cell.dragSource ? (root.draggingOutside ? 0.12 : 0.3) : 1.0
       onLoaded: {
         cell.inject()

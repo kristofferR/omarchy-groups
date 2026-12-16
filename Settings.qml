@@ -134,6 +134,7 @@ Item {
     positionPicker.value = group ? group.section : "right"
     triggerPicker.value = group ? group.trigger : "hover"
     borderToggle.checked = !group || group.showBorder !== false
+    alertsToggle.checked = !group || group.showAlerts !== false
     durationField.value = group ? group.duration || 0 : 0
     message = ""
   }
@@ -191,7 +192,7 @@ Item {
   }
   function saveGroup() {
     if (!hasSelection) return
-    var changes = {label: nameField.text, icon: chosenIcon, section: positionPicker.value, trigger: triggerPicker.value, duration: durationField.value, showBorder: borderToggle.checked}
+    var changes = {label: nameField.text, icon: chosenIcon, section: positionPicker.value, trigger: triggerPicker.value, duration: durationField.value, showBorder: borderToggle.checked, showAlerts: alertsToggle.checked}
     var ok = mutate(function(config) { return Layout.updateGroup(config, "kristofferr.groups", selectedId, changes) })
     message = ok ? "Saved" : "Could not save changes. Try again."
     if (ok) nameField.text = changes.label.trim()
@@ -421,6 +422,14 @@ Item {
                   id: borderToggle
                   width: parent.width
                   label: "Show icon border"
+                  foreground: Commons.Color.menu.text
+                  onClicked: checked = !checked
+                }
+                Toggle {
+                  id: alertsToggle
+                  objectName: "alertsToggle"
+                  width: parent.width
+                  label: "Show alert dot"
                   foreground: Commons.Color.menu.text
                   onClicked: checked = !checked
                 }

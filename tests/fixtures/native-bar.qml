@@ -57,6 +57,9 @@ ShellRoot {
   Component {
     id: probe
     BarWidget {
+      // Hides itself as some widgets do while idle.
+      property bool shown: true
+      visible: shown
       implicitWidth: 64
       implicitHeight: 26
       WidgetButton { anchors.fill: parent; bar: parent.bar; text: parent.settings.label || "Probe" }
@@ -70,6 +73,16 @@ ShellRoot {
   function barSlot(label) { return bar.moduleSlots.find(slot => slot.visible && slot.entry && slot.entry.label === label) }
   function onItem(item, fraction) { return item.mapToItem(null, item.width * fraction, item.height / 2) }
   function onCard(widget, along) { return Qt.point(along, widget.barThickness + widget.stripThickness / 2) }
+  function named(item, name) {
+    if (item.objectName === name) return item
+    for (var i = 0; i < item.children.length; i++) {
+      var found = named(item.children[i], name)
+      if (found) return found
+    }
+    return null
+  }
+  // What the bar would press for a click at the middle of `button`.
+  function clickTarget(button) { return bar.moduleClickTargetAt(button, button.width / 2, button.height / 2) }
 
   // What the bar's own pointer does with a held widget on a move and on a
   // release (modulePointer in Bar.qml's ModuleSlot), without a real pointer.
@@ -268,6 +281,7 @@ ShellRoot {
           source.open()
           check(source.dismissActive, "reopening did not restore dismissal")
           source.close()
+          source.attentionSettle = 100
           shell.mutateShellConfig(function(config) {
             var items = []
             for (var i = 0; i < 45; i++) items.push({id: "test.probe", label: "overflow-" + i})
@@ -289,10 +303,39 @@ ShellRoot {
               check(source.caretIndex > previous, "scrolling left the stationary drag insertion point stale")
               source.cancelChildDrag()
               source.close()
-              finish("")
+              root.stage++
+              ticker.start()
             } catch (error) { finish(error) }
           })
           ticker.stop()
+        } else if (root.stage === 16) {
+          // Shut, its surface is gone. Its widgets still show and hide
+          // themselves, as on the bar, but take no clicks the bar routes.
+          var cell = source.cells[0]
+          if (source.stripShown || !cell.settled) return
+          var child = cell.childItem
+          var button = child.children[0]
+          var dot = named(source, "alertDot")
+          check(child.visible && button.visible, "a shut drawer hid its widgets")
+          check(clickTarget(button) !== button, "a shut drawer's widget took a click on the bar")
+          check(!source.attention && !dot.visible, "a widget that never asked raised an alert")
+          child.shown = false
+          check(cell.width === 0, "a hidden widget still takes room in the drawer")
+          child.shown = true
+          check(source.attention && cell.unseen && dot.visible, "a widget appearing in a shut drawer was not marked")
+          source.open()
+          root.stage++
+        } else if (root.stage === 17) {
+          if (!source.revealed) return
+          var opened = source.cells[0].childItem.children[0]
+          check(!source.attention && !named(source, "alertDot").visible, "opening the drawer did not clear its alert")
+          check(clickTarget(opened) === opened, "an open drawer's widget took no click")
+          source.close()
+          root.stage++
+        } else if (root.stage === 18) {
+          if (source.stripShown) return
+          check(!source.attention, "closing a seen drawer brought its alert back")
+          finish("")
         }
       } catch (error) { finish(error) }
     }
