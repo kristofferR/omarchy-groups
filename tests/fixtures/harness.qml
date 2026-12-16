@@ -196,6 +196,26 @@ ShellRoot {
     }
   }
 
+  // Hides itself until it has something to say, and sizes itself by its own
+  // visibility, as System updates does. Its button lights when `lit` is set,
+  // and a badge beside it, as OmaControl's, shows when `badge` is.
+  Component {
+    id: alertProbe
+    Item {
+      id: probe
+      property var bar: null
+      property var settings: ({})
+      property bool shouldShow: false
+      property bool lit: false
+      property bool badge: false
+      visible: shouldShow
+      implicitWidth: visible ? 24 : 0
+      implicitHeight: 24
+      WidgetButton { anchors.fill: parent; bar: probe.bar; text: "!"; active: probe.lit }
+      Rectangle { visible: probe.badge; width: 8; height: 8; radius: 4; color: probe.bar ? probe.bar.urgent : "transparent" }
+    }
+  }
+
   QtObject { id: scopedShell; property var barConfig: ({}) }
 
   Item { id: host }
@@ -427,8 +447,11 @@ ShellRoot {
       settingsPanel.choosingIcon = false
       if (namedChild(settingsPanel, "iconGrid").count !== 0) return fail("icon picker retained hidden delegates")
       namedChild(settingsPanel, "groupName").text = "My group"
+      if (!namedChild(settingsPanel, "alertsToggle").checked) return fail("alerts are not on by default")
+      namedChild(settingsPanel, "alertsToggle").clicked()
       namedChild(settingsPanel, "saveGroup").clicked()
       if (settingsPanel.groups[0].name !== "My group") return fail("name control did not save")
+      if (settingsPanel.groups[0].showAlerts !== false) return fail("alerts control did not save")
       namedChild(settingsPanel, "widgetsTab").clicked()
       namedChild(settingsPanel, "addWidgets").clicked()
       settingsPanel.addWidget(settingsPanel.availableWidgets.find(function(choice) { return choice.id === "w.clock" }))
@@ -497,6 +520,65 @@ ShellRoot {
       if (secondWidget.hoverGrace || secondWidget.expanded) return fail("drop grace did not expire after pointer left")
       if (!settingsPanel.hasSelection || settingsPanel.currentConfig.bar || settingsPanel.groupWidgets.length !== 0)
         return fail("watched reload without a bar did not clear displayed widgets")
+      widget.close()
+      widget.attentionSettle = 100
+      mockWidgetRegistry.widgets = {"w.alert": {component: alertProbe}, "w.steady": {component: alertProbe}}
+      widget.settings = {groupId: "first", trigger: "click", items: ["w.alert", "w.steady"]}
+      next()
+    } else if (stage === 9) {
+      if (widget.cells.length !== 2 || !widget.cells[0].childItem || !widget.cells[1].childItem) return
+      // Shown as it starts up, before it settles: that is no alert.
+      widget.cells[1].childItem.shouldShow = true
+      if (widget.expanded) return fail("the drawer is not shut")
+      if (widget.cells[0].childItem.visible || !widget.cells[1].childItem.visible)
+        return fail("a shut drawer overrode its widgets' own visibility")
+      if (widget.cells[0].width !== 0 || widget.cells[1].width !== 24)
+        return fail("a hidden widget still takes room: " + widget.cells[0].width)
+      next()
+    } else if (stage === 10) {
+      var alert = widget.cells[0]
+      var steady = widget.cells[1]
+      if (!alert.settled || !steady.settled) return
+      var dot = namedChild(widget, "alertDot")
+      if (!dot) return fail("alert dot not found")
+      if (widget.attention || dot.visible) return fail("a widget that never asked raised an alert")
+      alert.childItem.shouldShow = true
+      if (!widget.attention || !alert.unseen || steady.unseen || !dot.visible)
+        return fail("a widget appearing in a shut drawer was not marked")
+      widget.acknowledgeAttention()
+      if (widget.attention || dot.visible) return fail("seeing the drawer did not clear the alert")
+      alert.childItem.shouldShow = false
+      alert.childItem.shouldShow = true
+      if (!widget.attention) return fail("a widget that appeared again was not marked")
+      widget.acknowledgeAttention()
+      // What a widget lights counts once it settles, a tick later.
+      widget.cells[1].childItem.lit = true
+      next()
+    } else if (stage === 11) {
+      var steady = widget.cells[1]
+      if (!widget.attention || !steady.unseen) return fail("a lit widget was not marked")
+      steady.childItem.lit = false
+      next()
+    } else if (stage === 12) {
+      if (widget.attention) return fail("a widget that went dark kept its alert")
+      widget.cells[1].childItem.badge = true
+      next()
+    } else if (stage === 13) {
+      if (!widget.attention || !widget.cells[1].unseen) return fail("a widget showing a badge was not marked")
+      widget.acknowledgeAttention()
+      if (widget.attention) return fail("seeing a badge did not clear the alert")
+      // The badge and the alert colours follow the theme one binding at a time.
+      mockBar.urgent = "#ee4444"
+      next()
+    } else if (stage === 14) {
+      if (ticksInStage < 2) return
+      if (widget.attention) return fail("a theme change brought back a badge already seen")
+      if (!widget.cells[1].lit) return fail("the badge no longer matched the new alert colour")
+      // Opening the drawer maps its surface, so the native test covers that.
+      var steadyCell = widget.cells[1]
+      widget.settings = {groupId: "first", trigger: "click", items: ["w.alert", "w.steady"], showAlerts: false}
+      if (widget.cells[1] !== steadyCell) return fail("turning alerts off rebuilt the widgets")
+      if (widget.attention || namedChild(widget, "alertDot").visible) return fail("alerts showed on a group with them turned off")
       pass()
     }
   }

@@ -41,8 +41,30 @@ first-party widget on the same bar, such as the menu or clock. Keep at least one
 such widget present. Hosted third-party widgets retain their scoped APIs.
 Top-bar behavior is the supported and verified configuration here. Some widgets
 hide themselves when idle or when hardware is absent; their slots are still
-loaded. Widgets retain their own tooltip and status behavior. The group trigger
-does not aggregate every plugin's urgency state.
+loaded, and take no room while hidden, as on the bar. Widgets retain their own
+tooltip and status behavior.
+
+## Hosted widgets in a shut drawer
+
+The [alert dot](../README.md#alert-dot) needs to see a hosted widget show or
+hide itself while its drawer is shut, so a shut drawer must not hide its
+widgets itself. Two things did:
+
+- Each widget's loader was hidden while shut, so the bar's click routing
+  (`Bar.moduleClickTargetAt`) would skip it. It is disabled instead, which
+  `Util.itemContainsPoint` also skips.
+- Quickshell deletes a layer surface when it hides
+  (`WlrLayershell::deleteOnInvisible`), which leaves its content item without
+  a parent, and Qt counts an item without a visible parent as hidden. Before
+  the strip hides, the card moves onto a parentless stand-in item; it moves back
+  once the next surface exists. In the other order, every widget would seem to
+  hide and reappear, which reads as an alert.
+
+So hosted widgets now run while shut as they would on the bar, including
+timers and animations they tie to their own visibility. Nothing is drawn: the
+surface is gone. `Attention.js` holds the detection rules as pure functions,
+`tests/attention.test.js` covers them, the harness covers the bindings that
+feed them, and `tests/native.sh` covers the shut drawer against the real bar.
 
 ## How dragging uses the bar
 

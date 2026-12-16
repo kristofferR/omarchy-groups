@@ -78,7 +78,7 @@ Opening another group closes the previous drawer and its child panel. A widget's
 
 Right-click a group to edit that group in the shared settings panel. Everything needed to organize groups is available here:
 
-- **Group:** edit the name, search for an icon, choose its bar section and hover/click opening, toggle the icon border, and set the drawer animation duration. Zero means instant. Press **Save changes** to apply.
+- **Group:** edit the name, search for an icon, choose its bar section and hover/click opening, toggle the icon border and the [alert dot](#alert-dot), and set the drawer animation duration. Zero means instant. Press **Save changes** to apply.
 - **Widgets:** add installed widgets, move widgets here from another group or bar section, move them up or down, or return them to the bar. These changes save immediately and preserve widget settings.
 - **Add group:** create another empty group with its own identity.
 - **Remove group:** return the group's widgets to its bar section. Removing the last group leaves a settings button on the bar so you can create groups again.
@@ -87,6 +87,24 @@ Right-click a group to edit that group in the shared settings panel. Everything 
 Groups can also be dragged along the bar. Escape, Done, or clicking outside closes settings. Use Groups' own settings panel for its individual drawers.
 
 ![Reorder widgets in a group or return them to the bar](assets/group-widgets.png)
+
+### Alert dot
+
+A closed group puts a small dot on its icon when a widget inside starts asking for attention, so a warning that turns up in a drawer is not left waiting for a hover. It is on for every group, including existing ones. Turn it off for a group with **Show alert dot**.
+
+A widget asks for attention when it:
+
+- **Appears** after hiding itself. Reboot pending, System updates and UI Sounds stay hidden until they have something to say.
+- **Lights up** in its active colour, as the bar draws an urgent icon. A status indicator that is merely switched on dims instead, and does not count.
+- **Shows a badge**: a filled mark in the bar's active or urgent colour beside its icon, such as OmaControl's count on its gear. Marks in the accent colour are ordinary highlights and do not count.
+
+These never mark a group:
+
+- A widget that is always visible and never lights up or shows a badge.
+- A widget that never shows, such as one whose hardware is missing.
+- Whatever a widget shows in its first two seconds while it starts up. A widget that is already lit after that still counts.
+
+The dot clears when you open the group. It also clears if the widget hides again, or if one that is always visible goes dark or drops its badge. It returns only when a widget asks again, and it is hidden while the drawer is open. A widget that lights or shows a badge while a feature is on, such as a night-light toggle or OmaControl's switch count, marks its group whenever it starts doing so; OmaControl's count stays up while any of its switches is on, so it marks again only after they are all off. Turn the dot off for that group, or that count in the widget's settings, if you would rather not see it.
 
 ### Optional terminal controls
 
@@ -117,7 +135,7 @@ Replace `devices` with the group ID reported by `omarchy-shell kristofferr.group
 ./install-local.sh
 ```
 
-Validation runs layout tests, Qt 6 lint, the Quickshell harness, shell syntax checks, and manifest validation when Omarchy is installed. `tests/native.sh` also runs the drag paths against the installed Omarchy bar, in a hidden nested compositor. The local installer copies runtime files into the user plugin directory and restarts the shell to clear cached QML components. It does not change the layout.
+Validation runs layout and alert tests, Qt 6 lint, the Quickshell harness, shell syntax checks, and manifest validation when Omarchy is installed. `tests/native.sh` also runs the drag paths against the installed Omarchy bar, in a hidden nested compositor. The local installer copies runtime files into the user plugin directory and restarts the shell to clear cached QML components. It does not change the layout.
 
 See [development notes](docs/development.md) for optional live pointer tests, hosting limitations, and the original base/separator comparison.
 

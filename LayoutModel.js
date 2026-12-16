@@ -395,6 +395,7 @@ function updateGroup(config, moduleName, groupId, changes) {
   found.entry.trigger = changes.trigger
   if (Number.isFinite(changes.duration)) found.entry.duration = Math.max(0, Math.min(1000, Math.round(changes.duration)))
   if (typeof changes.showBorder === "boolean") found.entry.showBorder = changes.showBorder
+  if (typeof changes.showAlerts === "boolean") found.entry.showAlerts = changes.showAlerts
   if (found.section !== changes.section) {
     if (!Array.isArray(config.bar.layout[changes.section])) config.bar.layout[changes.section] = []
     config.bar.layout[found.section].splice(found.index, 1)
@@ -432,6 +433,7 @@ function groupRows(config, moduleName) {
       rows.push({id: String(entry.groupId || ""), name: entry.label || "Group",
         icon: entry.icon || "group", section: section, trigger: entry.trigger || "hover",
         duration: Number(entry.duration) || 0, showBorder: entry.showBorder !== false,
+        showAlerts: entry.showAlerts !== false,
         count: normalizeEntries(entry.items, moduleName).length})
     })
   })
