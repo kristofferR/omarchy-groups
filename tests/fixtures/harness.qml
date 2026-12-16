@@ -197,18 +197,22 @@ ShellRoot {
   }
 
   // Hides itself until it has something to say, and sizes itself by its own
-  // visibility, as System updates does. Its button lights when `lit` is set.
+  // visibility, as System updates does. Its button lights when `lit` is set,
+  // and a badge beside it, as OmaControl's, shows when `badge` is.
   Component {
     id: alertProbe
     Item {
+      id: probe
       property var bar: null
       property var settings: ({})
       property bool shouldShow: false
       property bool lit: false
+      property bool badge: false
       visible: shouldShow
       implicitWidth: visible ? 24 : 0
       implicitHeight: 24
-      WidgetButton { anchors.fill: parent; bar: parent.bar; text: "!"; active: parent.lit }
+      WidgetButton { anchors.fill: parent; bar: probe.bar; text: "!"; active: probe.lit }
+      Rectangle { visible: probe.badge; width: 8; height: 8; radius: 4; color: probe.bar ? probe.bar.urgent : "transparent" }
     }
   }
 
@@ -547,12 +551,34 @@ ShellRoot {
       alert.childItem.shouldShow = true
       if (!widget.attention) return fail("a widget that appeared again was not marked")
       widget.acknowledgeAttention()
-      steady.childItem.lit = true
+      // What a widget lights counts once it settles, a tick later.
+      widget.cells[1].childItem.lit = true
+      next()
+    } else if (stage === 11) {
+      var steady = widget.cells[1]
       if (!widget.attention || !steady.unseen) return fail("a lit widget was not marked")
+      steady.childItem.lit = false
+      next()
+    } else if (stage === 12) {
+      if (widget.attention) return fail("a widget that went dark kept its alert")
+      widget.cells[1].childItem.badge = true
+      next()
+    } else if (stage === 13) {
+      if (!widget.attention || !widget.cells[1].unseen) return fail("a widget showing a badge was not marked")
+      widget.acknowledgeAttention()
+      if (widget.attention) return fail("seeing a badge did not clear the alert")
+      // The badge and the alert colours follow the theme one binding at a time.
+      mockBar.urgent = "#ee4444"
+      next()
+    } else if (stage === 14) {
+      if (ticksInStage < 2) return
+      if (widget.attention) return fail("a theme change brought back a badge already seen")
+      if (!widget.cells[1].lit) return fail("the badge no longer matched the new alert colour")
       // Opening the drawer maps its surface, so the native test covers that.
+      var steadyCell = widget.cells[1]
       widget.settings = {groupId: "first", trigger: "click", items: ["w.alert", "w.steady"], showAlerts: false}
-      if (widget.cells[1] !== steady) return fail("turning alerts off rebuilt the widgets")
-      if (widget.attention || dot.visible) return fail("alerts showed on a group with them turned off")
+      if (widget.cells[1] !== steadyCell) return fail("turning alerts off rebuilt the widgets")
+      if (widget.attention || namedChild(widget, "alertDot").visible) return fail("alerts showed on a group with them turned off")
       pass()
     }
   }

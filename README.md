@@ -96,14 +96,15 @@ A widget asks for attention when it:
 
 - **Appears** after hiding itself. Reboot pending, System updates and UI Sounds stay hidden until they have something to say.
 - **Lights up** in its active colour, as the bar draws an urgent icon. A status indicator that is merely switched on dims instead, and does not count.
+- **Shows a badge**: a filled mark in the bar's active or urgent colour beside its icon, such as OmaControl's count on its gear. Marks in the accent colour are ordinary highlights and do not count.
 
 These never mark a group:
 
-- A widget that is always visible and never lights up.
+- A widget that is always visible and never lights up or shows a badge.
 - A widget that never shows, such as one whose hardware is missing.
 - Whatever a widget shows in its first two seconds while it starts up. A widget that is already lit after that still counts.
 
-The dot clears when you open the group. It also clears if the widget hides again, or if one that is always visible goes dark. It returns only when a widget asks again, and it is hidden while the drawer is open. A widget that lights while a feature is on, such as a night-light toggle, marks its group each time that feature turns on; turn the dot off for that group if you would rather not see it.
+The dot clears when you open the group. It also clears if the widget hides again, or if one that is always visible goes dark or drops its badge. It returns only when a widget asks again, and it is hidden while the drawer is open. A widget that lights or shows a badge while a feature is on, such as a night-light toggle or OmaControl's switch count, marks its group whenever it starts doing so; OmaControl's count stays up while any of its switches is on, so it marks again only after they are all off. Turn the dot off for that group, or that count in the widget's settings, if you would rather not see it.
 
 ### Optional terminal controls
 

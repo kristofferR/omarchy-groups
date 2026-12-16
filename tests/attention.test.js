@@ -35,6 +35,30 @@ const widget = (...children) => ({visible: true, children})
 }
 console.log('lit buttons found the way the bar paints them')
 
+// Badges: what a Rectangle exposes, beside the widget's button as OmaControl's is.
+{
+  const alert = ['#ff5555', '#a55555']
+  const shape = (props = {}) => ({
+    visible: true, opacity: 1, width: 8, height: 8, radius: 4, border: {}, color: '#ff5555',
+    children: [], ...props,
+  })
+  assert.equal(Attention.lit(widget(button(), shape()), alert), true)
+  assert.equal(Attention.lit(widget(button(), shape({color: '#a55555'})), alert), true)
+  assert.equal(Attention.lit(widget(button(), shape()), undefined), false)
+  // Accent and translucent alert fills are highlights, not badges.
+  assert.equal(Attention.lit(widget(button(), shape({color: '#7aa2f7'})), alert), false)
+  assert.equal(Attention.lit(widget(button(), shape({color: '#1fff5555'})), alert), false)
+  // A badge that draws nothing.
+  assert.equal(Attention.lit(widget(button(), shape({visible: false})), alert), false)
+  assert.equal(Attention.lit(widget(button(), shape({opacity: 0})), alert), false)
+  assert.equal(Attention.lit(widget(button(), shape({width: 0})), alert), false)
+  // Text in the alert colour has no fill.
+  assert.equal(Attention.lit(widget({visible: true, color: '#ff5555', children: []}), alert), false)
+  // Inside a button it is the button's look, which lit buttons already cover.
+  assert.equal(Attention.lit(widget(button({children: [shape()]})), alert), false)
+}
+console.log('badges found in the bar\'s alert colours only')
+
 // Drive one widget through a sequence of observations.
 function run(steps) {
   let state = Attention.initial()

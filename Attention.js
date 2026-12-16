@@ -1,23 +1,27 @@
 .pragma library
 
 // When a hosted widget asks for attention, so a closed group can mark its icon.
-// Widgets share no "urgent" API, so this reads the two things they do on the
-// bar: they light their icon, or they show themselves after hiding while idle.
+// Widgets share no "urgent" API, so this reads what they do on the bar: they
+// light their icon, show a badge, or show themselves after hiding while idle.
 // Nothing here reads QML state beyond what it is handed, so node can run it.
 
-// Whether a widget draws a button in its active colour. Ui/WidgetButton paints
-// in `activeColor` only while `active` and `useActiveColor` are both set, and
-// BarIndicator turns the second off, so an indicator that is merely on does not
-// count. A button's own children are its label and glyph, and a hidden item
-// draws nothing, so the search stops at either. Read inside a binding, every
-// property read here is a dependency.
-function lit(item) {
-  if (!item || item.visible === false) return false
+// Whether a widget draws a button in its active colour, or a badge: a filled
+// shape outside its buttons in one of the bar's alert `colors`, as "#rrggbb"
+// strings. Ui/WidgetButton paints in `activeColor` only while `active` and
+// `useActiveColor` are both set, and BarIndicator turns the second off, so an
+// indicator that is merely on does not count. A button's own children are its
+// label and glyph, and a hidden item draws nothing, so the search stops at
+// either. Accent fills are left out: widgets use them for ordinary highlights.
+// Read inside a binding, every property read here is a dependency.
+function lit(item, colors) {
+  if (!item || item.visible === false || item.opacity === 0) return false
   if (item.useActiveColor !== undefined && typeof item.triggerPress === "function")
     return item.active === true && item.useActiveColor === true && item.concealed !== true
+  if (item.radius !== undefined && item.border !== undefined && item.width > 0 && item.height > 0
+      && (colors || []).indexOf(String(item.color)) >= 0) return true
   var children = item.children || []
   for (var i = 0; i < children.length; i++) {
-    if (lit(children[i])) return true
+    if (lit(children[i], colors)) return true
   }
   return false
 }

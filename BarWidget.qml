@@ -212,6 +212,10 @@ BarWidget {
     && cells.some(function(cell) { return cell && cell.unseen })
   // How long a hosted widget runs before what it shows can count as an alert.
   property int attentionSettle: 2000
+  // The fills a badge takes: the bar's lit-icon colour, which themes set as
+  // bar.active, and the theme's urgent colour.
+  readonly property var alertColors: [String(hostBar ? hostBar.urgent : Commons.Color.bar.active),
+    String(Commons.Color.bar.active), String(Commons.Color.urgent)]
 
   // One bar per monitor: an alert seen on one is seen on all of them.
   function acknowledgeAttention() {
@@ -1348,16 +1352,25 @@ BarWidget {
 
     // Whether this widget asks its group for attention. See Attention.js.
     readonly property bool shown: !!childItem && width > 0 && height > 0
-    readonly property bool lit: Attention.lit(childItem)
+    readonly property bool lit: Attention.lit(childItem, root.alertColors)
+    // A theme change repaints a badge and the alert colours one at a time, so
+    // a badge reads unlit for a moment. Count what lit settles on.
+    property bool steadyLit: false
+    onLitChanged: litSettle.restart()
+    Timer {
+      id: litSettle
+      interval: 0
+      onTriggered: cell.steadyLit = cell.lit
+    }
     property bool settled: false
     property var attentionState: Attention.initial()
     readonly property bool unseen: attentionState.unseen
-    readonly property var attentionNow: ({shown: cell.shown, lit: cell.lit, settled: cell.settled, looking: root.expanded})
+    readonly property var attentionNow: ({shown: cell.shown, lit: cell.steadyLit, settled: cell.settled, looking: root.expanded})
     onAttentionNowChanged: attentionState = Attention.update(attentionState, attentionNow)
 
     function acknowledge() {
       attentionState = Attention.update(attentionState,
-        {shown: cell.shown, lit: cell.lit, settled: cell.settled, looking: true})
+        {shown: cell.shown, lit: cell.steadyLit, settled: cell.settled, looking: true})
     }
 
     // What a widget does while it starts up is not an alert.
