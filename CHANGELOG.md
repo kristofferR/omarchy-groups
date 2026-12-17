@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+
+- Put a small dot on a closed group's icon when a widget inside lights up, shows a badge in the bar's alert colours, or appears after hiding itself. Opening the group clears it.
+- Add **Show alert dot** to each group's settings. It is on by default, including for existing groups.
+- Leave hidden widgets out of the drawer's size, as on the bar.
+
 ## 2.0.1
 
 - On Omarchy 4.6, show widgets that appear only in a drawer instead of displaying a question mark.
